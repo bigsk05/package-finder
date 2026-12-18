@@ -1,0 +1,150 @@
+<template>
+  <scroll-view class="page" direction="vertical">
+    <view class="head">
+      <view class="row">
+        <text class="label">要找的快递单号</text>
+        <text class="badge">{{ status }}</text>
+      </view>
+      <view class="field">
+        <input class="input" v-model="target" placeholder="输入或粘贴完整单号"
+          confirm-type="done" :maxlength="128" @input="reset" />
+        <text v-if="target.length > 0" class="clear" @click="clearTarget">清空</text>
+      </view>
+    </view>
+    <view class="body">
+      <view class="panel" :class="{found: found}">
+        <text v-if="found" class="tick">✓</text>
+        <view v-else class="scanner">
+          <view v-for="n in 10" :key="n" class="bar" :class="{wide: n % 3 == 0}"></view>
+        </view>
+        <text class="title" :class="{white: found}">{{ title }}</text>
+        <text class="hint" :class="{white: found}">{{ hint }}</text>
+        <text v-if="soundError" class="error">提示音播放失败，请检查音频设置</text>
+      </view>
+      <view class="history">
+        <view class="row"><text class="muted">最近扫描</text><text class="muted">已扫 {{ count }} 次</text></view>
+        <text class="code">{{ last.length > 0 ? last : '—' }}</text>
+      </view>
+      <text class="help" @click="help">收不到扫码结果？查看设置</text>
+    </view>
+  </scroll-view>
+</template>
+
+<script setup lang="uts">
+// #ifdef APP-ANDROID
+import { startListening, stopListening } from '@/uni_modules/sunmi-scanner'
+// #endif
+
+const target = ref('')
+const last = ref('')
+const count = ref(0)
+const status = ref('需要安卓设备')
+const soundError = ref(false)
+let listening = false
+let audio: InnerAudioContext | null = null
+
+function clean(code: string): string {
+  return code.trim().toUpperCase()
+}
+
+const found = computed((): boolean => last.value.length > 0 && clean(last.value) == clean(target.value))
+const title = computed((): string => {
+  if (status.value != '监听中') return status.value
+  if (found.value) return '找到了！'
+  if (clean(target.value).length == 0) return '请先填写单号'
+  return last.value.length > 0 ? '未匹配，继续扫描' : '等待扫码'
+})
+const hint = computed((): string => {
+  if (status.value != '监听中') return '请在商米 Android PDA 上运行并检查设置'
+  return found.value ? '单号匹配，请取出这件快递' : '对准快递条码，按下机身扫码键'
+})
+
+function reset() {
+  last.value = ''
+  count.value = 0
+  audio?.stop()
+}
+
+function clearTarget() {
+  target.value = ''
+  reset()
+}
+
+function scan(code: string) {
+  if (clean(target.value).length == 0) return
+  uni.hideKeyboard()
+  last.value = code
+  count.value++
+  if (found.value) {
+    soundError.value = false
+    audio?.stop()
+    audio?.play()
+  }
+}
+
+onShow(() => {
+  // #ifdef APP-ANDROID
+  if (listening) return
+  try {
+    startListening(scan)
+    listening = true
+    status.value = '监听中'
+  } catch (e) {
+    console.error(e)
+    status.value = '监听失败'
+    return
+  }
+  const player = uni.createInnerAudioContext()
+  audio = player
+  player.onError(() => { soundError.value = true })
+  player.src = '/static/found.wav'
+  // #endif
+})
+
+function release() {
+  // #ifdef APP-ANDROID
+  if (listening) stopListening()
+  listening = false
+  // #endif
+  audio?.destroy()
+  audio = null
+}
+
+onHide(release)
+onUnload(release)
+
+function help() {
+  uni.showModal({
+    title: '商米扫码头设置',
+    content: '在系统扫码头的输出方式设置中，开启「广播方式输出」，选择「无直接输出」并保存。关闭前后缀和扫码成功音，调高媒体音量。',
+    showCancel: false
+  })
+}
+</script>
+
+<style>
+.page { flex: 1; background-color: #f1f5f9; }
+.head { background-color: #142840; padding: 24rpx 36rpx 46rpx; }
+.row,.field { flex-direction: row; align-items: center; justify-content: space-between; }
+.label { font-size: 29rpx; color: #ffffff; }
+.badge { color: #a5f3e3; font-size: 25rpx; }
+.field { background-color: #ffffff; border-radius: 18rpx; margin-top: 20rpx; padding-left: 24rpx; }
+.input { flex: 1; height: 104rpx; color: #142840; font-size: 34rpx; }
+.clear { padding: 30rpx 24rpx; color: #126b81; font-size: 28rpx; }
+.body { padding: 32rpx; }
+.panel,.history { background-color: #ffffff; border-radius: 26rpx; padding: 34rpx; }
+.panel { align-items: center; padding: 54rpx 18rpx; }
+.scanner { flex-direction: row; margin: 12rpx 0 44rpx; padding: 16rpx; border: 6rpx solid #08786f; border-radius: 18rpx; }
+.bar { height: 80rpx; width: 6rpx; margin: 0 3rpx; background-color: #08786f; }
+.wide { width: 14rpx; }
+.title { font-size: 46rpx; font-weight: bold; color: #08786f; }
+.hint,.help,.muted { color: #576b80; font-size: 28rpx; }
+.hint { margin-top: 16rpx; }
+.found { background-color: #087856; }
+.tick { font-size: 124rpx; color: #ffffff; }
+.white { color: #ffffff; }
+.history { margin-top: 26rpx; }
+.code { color: #142840; font-size: 38rpx; font-weight: bold; margin-top: 16rpx; }
+.help { text-align: center; padding: 38rpx 0; }
+.error { font-size: 26rpx; margin-top: 16rpx; color: #d97706; }
+</style>

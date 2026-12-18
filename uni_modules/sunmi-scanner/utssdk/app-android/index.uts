@@ -1,0 +1,44 @@
+import BroadcastReceiver from 'android.content.BroadcastReceiver'
+import Context from 'android.content.Context'
+import Intent from 'android.content.Intent'
+import IntentFilter from 'android.content.IntentFilter'
+import Build from 'android.os.Build'
+
+const action = 'com.sunmi.scanner.ACTION_DATA_CODE_RECEIVED'
+
+class SunmiReceiver extends BroadcastReceiver {
+  callback: (code: string) => void
+  constructor(callback: (code: string) => void) {
+    super()
+    this.callback = callback
+  }
+  override onReceive(context: Context, intent: Intent): void {
+    if (intent.getAction() != action) return
+    const value = intent.getStringExtra('data')
+    if (value != null && value.trim().length > 0) this.callback(value.trim())
+  }
+}
+
+let active: SunmiReceiver | null = null
+
+export function stopListening(): void {
+  const receiver = active
+  if (receiver == null) return
+  UTSAndroid.getAppContext()!.unregisterReceiver(receiver)
+  active = null
+}
+
+@UTSJS.keepAlive
+export function startListening(callback: (code: string) => void): void {
+  stopListening()
+  const context = UTSAndroid.getAppContext()!
+  const receiver = new SunmiReceiver(callback)
+  const filter = new IntentFilter(action)
+  // 商米扫码服务在另一个应用中，Android 13 起显式允许接收外部广播。
+  if (Build.VERSION.SDK_INT >= 33) {
+    context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+  } else {
+    context.registerReceiver(receiver, filter)
+  }
+  active = receiver
+}

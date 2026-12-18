@@ -1,0 +1,8 @@
+{
+  "id": "sunmi-scanner",
+  "displayName": "商米扫码广播",
+  "version": "1.0.0",
+  "description": "监听商米 PDA 的扫码结果",
+  "dcloudext": { "type": "uts" },
+  "uni_modules": { "dependencies": [] }
+}
